@@ -4,10 +4,10 @@
 //! On Windows/Linux, this is a no-op and the in-app menu is used.
 
 #[cfg(target_os = "macos")]
-use std::sync::Mutex;
+use std::sync::{Mutex, atomic::{AtomicBool, Ordering}};
 
 #[cfg(target_os = "macos")]
-use cocoa::base::{id, nil};
+use cocoa::base::{id, nil, YES, NO};
 #[cfg(target_os = "macos")]
 use cocoa::appkit::{NSApplication, NSMenu, NSMenuItem};
 #[cfg(target_os = "macos")]
@@ -18,6 +18,12 @@ use objc::declare::ClassDecl;
 use objc::runtime::{Class, Object, Sel};
 #[cfg(target_os = "macos")]
 use objc::{sel, sel_impl, msg_send, class};
+
+// NSMenuItem state constants
+#[cfg(target_os = "macos")]
+const NS_ON_STATE: i64 = 1;
+#[cfg(target_os = "macos")]
+const NS_OFF_STATE: i64 = 0;
 
 /// Menu action type for callbacks
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,6 +57,13 @@ pub enum MenuAction {
 #[cfg(target_os = "macos")]
 static MENU_ACTION_PENDING: Mutex<Option<MenuAction>> = Mutex::new(None);
 
+// State for menu item checkmarks
+#[cfg(target_os = "macos")]
+static WORD_WRAP_STATE: AtomicBool = AtomicBool::new(true);
+
+#[cfg(target_os = "macos")]
+static STATUS_BAR_STATE: AtomicBool = AtomicBool::new(true);
+
 /// Check if there's a pending menu action and retrieve it
 #[cfg(target_os = "macos")]
 pub fn take_pending_menu_action() -> Option<MenuAction> {
@@ -61,6 +74,28 @@ pub fn take_pending_menu_action() -> Option<MenuAction> {
 #[cfg(not(target_os = "macos"))]
 pub fn take_pending_menu_action() -> Option<MenuAction> {
     None
+}
+
+/// Get the current word wrap state
+#[cfg(target_os = "macos")]
+pub fn get_word_wrap_state() -> bool {
+    WORD_WRAP_STATE.load(Ordering::SeqCst)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn get_word_wrap_state() -> bool {
+    true
+}
+
+/// Get the current status bar state
+#[cfg(target_os = "macos")]
+pub fn get_status_bar_state() -> bool {
+    STATUS_BAR_STATE.load(Ordering::SeqCst)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn get_status_bar_state() -> bool {
+    true
 }
 
 /// Platform-specific menu manager
@@ -138,13 +173,13 @@ impl NativeMenu {
             
             // Create Format menu
             let format_menu = create_menu("Format");
-            add_menu_item_with_target(format_menu, "Word Wrap", target, sel!(wordWrap:), "");
+            add_menu_item_with_target_and_state(format_menu, "Word Wrap", target, sel!(wordWrap:), "", true);
             add_menu_item_with_target(format_menu, "Font...", target, sel!(font:), "");
             add_submenu_to_menubar(&menubar, format_menu, "Format");
             
             // Create View menu
             let view_menu = create_menu("View");
-            add_menu_item_with_target(view_menu, "Status Bar", target, sel!(statusBar:), "");
+            add_menu_item_with_target_and_state(view_menu, "Status Bar", target, sel!(statusBar:), "", true);
             add_submenu_to_menubar(&menubar, view_menu, "View");
             
             // Create Help menu
@@ -188,6 +223,19 @@ unsafe fn add_menu_item_with_target(menu: id, title: &str, target: id, action: S
     let item = NSMenuItem::alloc(nil)
         .initWithTitle_action_keyEquivalent_(title_str, action, key_str);
     item.setTarget_(target);
+    menu.addItem_(item);
+}
+
+#[cfg(target_os = "macos")]
+unsafe fn add_menu_item_with_target_and_state(menu: id, title: &str, target: id, action: Sel, key: &str, checked: bool) {
+    let title_str = NSString::alloc(nil).init_str(title);
+    let key_str = NSString::alloc(nil).init_str(key);
+    let item = NSMenuItem::alloc(nil)
+        .initWithTitle_action_keyEquivalent_(title_str, action, key_str);
+    item.setTarget_(target);
+    if checked {
+        let _: () = msg_send![item, setState: NS_ON_STATE];
+    }
     menu.addItem_(item);
 }
 
@@ -301,6 +349,9 @@ extern "C" fn handle_go_to(_this: &Object, _sel: Sel, _sender: id) {
 
 #[cfg(target_os = "macos")]
 extern "C" fn handle_word_wrap(_this: &Object, _sel: Sel, _sender: id) {
+    // Toggle state
+    let new_state = !WORD_WRAP_STATE.load(Ordering::SeqCst);
+    WORD_WRAP_STATE.store(new_state, Ordering::SeqCst);
     set_pending_action(MenuAction::WordWrap);
 }
 
@@ -311,6 +362,9 @@ extern "C" fn handle_font(_this: &Object, _sel: Sel, _sender: id) {
 
 #[cfg(target_os = "macos")]
 extern "C" fn handle_status_bar(_this: &Object, _sel: Sel, _sender: id) {
+    // Toggle state
+    let new_state = !STATUS_BAR_STATE.load(Ordering::SeqCst);
+    STATUS_BAR_STATE.store(new_state, Ordering::SeqCst);
     set_pending_action(MenuAction::StatusBar);
 }
 

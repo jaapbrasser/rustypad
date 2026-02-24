@@ -434,8 +434,12 @@ impl RustyPadApp {
 
     // Format actions
     fn action_word_wrap(&mut self) {
-        // Toggle word wrap
-        self.menu_bar.word_wrap = !self.menu_bar.word_wrap;
+        // Sync editor word wrap with menu bar state
+        // For native menu, the state is already toggled in the handler
+        #[cfg(target_os = "macos")]
+        {
+            self.menu_bar.word_wrap = crate::native_menu::get_word_wrap_state();
+        }
         self.editor.word_wrap = self.menu_bar.word_wrap;
     }
 
@@ -446,6 +450,12 @@ impl RustyPadApp {
 
     // View actions
     fn action_status_bar(&mut self) {
+        // Sync status bar visibility with menu bar state
+        // For native menu, the state is already toggled in the handler
+        #[cfg(target_os = "macos")]
+        {
+            self.menu_bar.show_status_bar = crate::native_menu::get_status_bar_state();
+        }
         self.status_bar.visible = self.menu_bar.show_status_bar;
     }
 

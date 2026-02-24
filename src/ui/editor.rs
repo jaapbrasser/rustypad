@@ -167,20 +167,39 @@ impl TextEditor {
         let response = egui::Frame::none()
             .fill(bg_color)
             .show(ui, |ui| {
-                // Control word wrap through style
-                if !self.word_wrap {
-                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                // When word wrap is disabled, use a ScrollArea for horizontal scrolling
+                if self.word_wrap {
+                    // Word wrap enabled - text wraps naturally
+                    let text_edit = egui::TextEdit::multiline(&mut self.text)
+                        .desired_width(f32::INFINITY)
+                        .desired_rows((available_height / 14.0).ceil() as usize)
+                        .font(egui::TextStyle::Monospace)
+                        .frame(false)
+                        .lock_focus(true)
+                        .text_color(text_color);
+                    
+                    ui.add(text_edit)
+                } else {
+                    // Word wrap disabled - use ScrollArea for horizontal scrolling
+                    egui::ScrollArea::vertical()
+                        .id_source("editor_scroll")
+                        .show(ui, |ui| {
+                            // Set a very large desired width to prevent wrapping
+                            let text_edit = egui::TextEdit::multiline(&mut self.text)
+                                .desired_width(f32::INFINITY)
+                                .desired_rows((available_height / 14.0).ceil() as usize)
+                                .font(egui::TextStyle::Monospace)
+                                .frame(false)
+                                .lock_focus(true)
+                                .text_color(text_color);
+                            
+                            // Disable wrapping in the style
+                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                            
+                            ui.add(text_edit)
+                        })
+                        .inner
                 }
-                
-                let text_edit = egui::TextEdit::multiline(&mut self.text)
-                    .desired_width(f32::INFINITY)
-                    .desired_rows((available_height / 14.0).ceil() as usize)
-                    .font(egui::TextStyle::Monospace)
-                    .frame(false)
-                    .lock_focus(true)
-                    .text_color(text_color);
-                
-                ui.add(text_edit)
             })
             .inner;
         
